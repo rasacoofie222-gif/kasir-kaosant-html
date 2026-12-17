@@ -439,6 +439,112 @@ function simpanTx(){
 }
 
 // ---- Nota & riwayat ----
+
+// --- Nota PNG: unduh/bagikan, jalan di webview HP yang window.print()-nya tidak bereaksi ---
+function notaPngBlob(tx){
+  return new Promise(resolve=>{
+    const W=800,PAD=44;
+    const sisa=Math.max(tx.total-tx.dibayar,0), kembali=Math.max(tx.dibayar-tx.total,0);
+    const cv=document.createElement('canvas'); const ctx=cv.getContext('2d');
+    const wrap=(text,maxW,font)=>{ctx.font=font;const words=String(text).split(' ');const lines=[];let cur='';
+      for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=w}else cur=t}
+      if(cur)lines.push(cur);return lines.length?lines:['']};
+    const F={kop:'800 34px Arial,sans-serif',sub:'24px Arial,sans-serif',normal:'27px Arial,sans-serif',
+      kecil:'23px Arial,sans-serif',tebal:'700 27px Arial,sans-serif',total:'800 32px Arial,sans-serif'};
+    // hitung tinggi
+    let H=PAD+118+30+34+30; // logo+kop+garis
+    H+=4*38+18; // info nota
+    H+=44; // header tabel
+    const itemLines=tx.items.map(i=>wrap(i.nama,W-PAD*2-300,F.normal));
+    tx.items.forEach((i,idx)=>{H+=itemLines[idx].length*34+(i.diskon?30:0)+10});
+    H+=18+42; // total
+    if(tx.hemat)H+=38;
+    H+=38+38; // dibayar+sisa
+    if(kembali)H+=38;
+    H+=44+26+30+PAD; // status+catatan
+    cv.width=W; cv.height=H;
+    ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#111111'; ctx.textBaseline='top';
+    const draw=()=>{
+      let y=PAD;
+      if(logoImg&&logoImg.naturalWidth){const lh=104,lw=lh*logoImg.naturalWidth/logoImg.naturalHeight;
+        ctx.drawImage(logoImg,(W-lw)/2,y,lw,lh); y+=lh+14;}
+      ctx.textAlign='center'; ctx.font=F.kop; ctx.fillText('KAOSANT DIGITAL PRINTING',W/2,y); y+=44;
+      ctx.font=F.sub; ctx.fillStyle='#555555';
+      ctx.fillText('Pondok Pesantren An-Nur II Al-Murtadlo, Bululawang, Malang',W/2,y); y+=32;
+      ctx.fillText('WA 0877-2912-8314',W/2,y); y+=38;
+      ctx.strokeStyle='#111111'; ctx.lineWidth=3; ctx.setLineDash([10,8]);
+      ctx.beginPath(); ctx.moveTo(PAD,y); ctx.lineTo(W-PAD,y); ctx.stroke(); ctx.setLineDash([]); y+=24;
+      ctx.fillStyle='#111111'; ctx.font=F.normal;
+      const info=[['No. Nota',tx.no_nota,'Tanggal',tx.tanggal],
+        ['Pelanggan',tx.pelanggan||'-','Pengambilan',(tx.pickup||'-').replace('T',' ')],
+        ['Kasir',tx.kasir||'-','Metode',tx.metode]];
+      info.forEach(r=>{ctx.textAlign='left';ctx.fillText(r[0],PAD,y);
+        ctx.font=F.tebal;ctx.fillText(String(r[1]),PAD+170,y);ctx.font=F.normal;
+        ctx.fillText(r[2],W/2+30,y);ctx.font=F.tebal;
+        ctx.textAlign='right';ctx.fillText(String(r[3]),W-PAD,y);ctx.font=F.normal;y+=38});
+      y+=10;
+      ctx.fillStyle='#111111'; ctx.fillRect(PAD,y,W-PAD*2,42);
+      ctx.fillStyle='#ffc000'; ctx.font='700 24px Arial,sans-serif'; ctx.textAlign='left';
+      ctx.fillText('Produk',PAD+12,y+8); ctx.fillText('Qty',W-PAD-300,y+8);
+      ctx.textAlign='right'; ctx.fillText('Harga',W-PAD-150,y+8); ctx.fillText('Subtotal',W-PAD-10,y+8);
+      y+=56; ctx.fillStyle='#111111';
+      tx.items.forEach((i,idx)=>{
+        ctx.font=F.normal; ctx.textAlign='left';
+        itemLines[idx].forEach((ln,k)=>{ctx.fillText(ln,PAD+12,y+k*34)});
+        ctx.fillText(String(i.qty),W-PAD-300,y);
+        ctx.textAlign='right'; ctx.fillText(rp(i.harga_pakai),W-PAD-150,y); ctx.fillText(rp(i.subtotal),W-PAD-10,y);
+        y+=itemLines[idx].length*34;
+        if(i.diskon){ctx.font=F.kecil;ctx.fillStyle='#777777';ctx.textAlign='left';
+          ctx.fillText('diskon '+rp(i.diskon)+'/pcs',PAD+12,y);ctx.fillStyle='#111111';y+=30}
+        y+=10;
+      });
+      ctx.strokeStyle='#999999';ctx.lineWidth=2;ctx.setLineDash([8,7]);
+      ctx.beginPath();ctx.moveTo(PAD,y);ctx.lineTo(W-PAD,y);ctx.stroke();ctx.setLineDash([]);y+=16;
+      const baris=(label,val,font,color)=>{ctx.font=font;ctx.fillStyle=color||'#111111';
+        ctx.textAlign='left';ctx.fillText(label,PAD+12,y);ctx.textAlign='right';
+        ctx.fillText(val,W-PAD-10,y);ctx.fillStyle='#111111'};
+      baris('Total',rp(tx.total),F.total); y+=46;
+      if(tx.hemat){baris('Total hemat',rp(tx.hemat),F.normal);y+=38}
+      baris('Dibayar / DP',rp(tx.dibayar),F.normal); y+=38;
+      baris('Sisa tagihan',rp(sisa),F.tebal); y+=38;
+      if(kembali){baris('Kembalian',rp(kembali),F.normal);y+=38}
+      baris('Status',tx.status,F.tebal,tx.status==='LUNAS'?'#1b7a2e':'#c62828'); y+=50;
+      ctx.font=F.kecil; ctx.fillStyle='#555555'; ctx.textAlign='center';
+      ctx.fillText('Transfer: BNI / SEA a.n. AL JAHRU SAIFUL.',W/2,y); y+=30;
+      ctx.fillText('Terima kasih sudah order di Kaosant.',W/2,y);
+      cv.toBlob(b=>resolve(b),'image/png');
+    };
+    const logoImg=new Image();
+    logoImg.onload=draw; logoImg.onerror=()=>{logoImg.naturalWidth=0;draw()};
+    logoImg.src=LOGO;
+  });
+}
+function namaFileNota(tx){return 'nota-kaosant-'+String(tx.no_nota).replace(/[^\w-]/g,'')+'.png'}
+window.unduhNota=async()=>{
+  const tx=window._notaTx; if(!tx)return;
+  try{
+    const blob=await notaPngBlob(tx); if(!blob)throw new Error('gagal');
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=namaFileNota(tx);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    toast('Nota terunduh sebagai gambar. Buka dari folder Unduhan untuk dicetak/dikirim.');
+  }catch(e){toast('Gagal membuat gambar nota. Coba tombol Bagikan Nota atau buka di Chrome.')}
+};
+window.bagikanNota=async()=>{
+  const tx=window._notaTx; if(!tx)return;
+  try{
+    const blob=await notaPngBlob(tx); if(!blob)throw new Error('gagal');
+    const file=new File([blob],namaFileNota(tx),{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'Nota Kaosant No. '+tx.no_nota,
+        text:'Nota Kaosant No. '+tx.no_nota+': total '+rp(tx.total)+', sisa '+rp(Math.max(tx.total-tx.dibayar,0))+' ('+tx.status+').'});
+    }else{ await window.unduhNota(); }
+  }catch(e){ if(e&&e.name!=='AbortError') toast('Bagikan tidak tersedia di sini. Pakai tombol Unduh Nota.'); }
+};
+const PETUNJUK_CETAK='<p class="muted" style="margin-top:8px">Kalau tombol Cetak tidak bereaksi (halaman dibuka dari dalam aplikasi lain), pakai <b>Unduh Nota</b> atau <b>Bagikan Nota</b>, atau buka halaman ini di Chrome (titik tiga &gt; Buka di Chrome) lalu cetak.</p>';
+
 function notaHtml(tx){
   const sisa=Math.max(tx.total-tx.dibayar,0), kembali=Math.max(tx.dibayar-tx.total,0);
   return `<div id="nota"><div class="kop"><img src="${LOGO}" style="height:56px"><div><b>KAOSANT DIGITAL PRINTING</b></div>
@@ -457,18 +563,22 @@ function notaHtml(tx){
   <p class="muted">Transfer: BNI / SEA a.n. AL JAHRU SAIFUL. Terima kasih sudah order di Kaosant.</p></div>`;
 }
 window.showNota=id=>{
-  const tx=DB.transactions.find(t=>t.id===id); if(!tx) return;
+  const tx=DB.transactions.find(t=>t.id===id); if(!tx) return; window._notaTx=tx;
   const waNum=(tx.wa||'').replace(/\D/g,'').replace(/^0/,'62');
   const teks=encodeURIComponent(`Halo ${tx.pelanggan||''}, nota Kaosant No. ${tx.no_nota}: total ${rp(tx.total)}, dibayar ${rp(tx.dibayar)}, sisa ${rp(Math.max(tx.total-tx.dibayar,0))} (${tx.status}). Pengambilan: ${(tx.pickup||'-').replace('T',' ')}. Terima kasih!`);
   openSheet(notaHtml(tx)+`<div class="row" style="margin-top:12px">
     <button class="dark" onclick="cetakNota(${tx.id})">Cetak Nota</button>
+    <button onclick="unduhNota()">Unduh Nota</button>
+    <button onclick="bagikanNota()">Bagikan Nota</button>
     ${waNum?`<a href="https://wa.me/${waNum}?text=${teks}" target="_blank" rel="noopener"><button>Kirim ke WA</button></a>`:''}
-    <button class="ghost" onclick="closeSheet()">Tutup</button></div>`);
+    <button class="ghost" onclick="closeSheet()">Tutup</button></div>`+PETUNJUK_CETAK);
 };
 window.cetakNota=id=>{
   const tx=DB.transactions.find(t=>t.id===id); if(!tx) return;
+  window._notaTx=tx;
   $('#printArea').innerHTML=notaHtml(tx);
-  window.print();
+  toast('Membuka cetak... Kalau tidak muncul apa-apa, pakai Unduh/Bagikan Nota atau buka di Chrome.');
+  setTimeout(()=>window.print(),350);
 };
 function loadRiwayat(){
   const rows=[...DB.transactions].sort((a,b)=>b.id-a.id);
